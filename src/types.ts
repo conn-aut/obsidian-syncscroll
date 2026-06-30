@@ -28,8 +28,10 @@ export interface ScrollState {
 
 export interface SyncScrollSettings {
 	enabled: boolean;
+	syncMode: 'percentage' | 'pixel';
 }
 
 export const DEFAULT_SETTINGS: SyncScrollSettings = {
 	enabled: false,
+	syncMode: 'percentage',
 };

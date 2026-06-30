@@ -1,5 +1,5 @@
-import { Notice, Workspace } from 'obsidian';
-import { SyncPair, ScrollState } from './types';
+import { Editor, Notice, Workspace } from 'obsidian';
+import { SyncPair, ScrollState, SyncScrollSettings } from './types';
 import { findSplitViewPair } from './utils/workspace';
 
 export class SyncScrollManager {
@@ -11,8 +11,9 @@ export class SyncScrollManager {
 	private isSyncing = false;
 	private percentageOffset: number = 0;
 	private workspace: Workspace | null = null;
+	private settings: SyncScrollSettings | null = null;
 
-	start(workspace: Workspace): void {
+	start(workspace: Workspace, settings: SyncScrollSettings): void {
 		if (this.isActive) {
 			this.stop();
 		}
@@ -26,6 +27,7 @@ export class SyncScrollManager {
 		}
 
 		this.isActive = true;
+		this.settings = settings;
 		this.percentageOffset = 0;
 		this.setupScrollSync();
 		new Notice('Sync scrolling enabled');
@@ -46,6 +48,7 @@ export class SyncScrollManager {
 		this.syncPair = null;
 		this.percentageOffset = 0;
 		this.workspace = null;
+		this.settings = null;
 		new Notice('Sync scrolling disabled');
 	}
 
@@ -61,7 +64,9 @@ export class SyncScrollManager {
 		if (this.leftScroller && this.rightScroller) {
 			const leftState = this.getScrollState(this.leftScroller);
 			const rightState = this.getScrollState(this.rightScroller);
-			this.percentageOffset = rightState.percentage - leftState.percentage;
+			if (leftState && rightState) {
+				this.percentageOffset = rightState.percentage - leftState.percentage;
+			}
 		}
 		this.isSyncing = false;
 	}
@@ -93,14 +98,22 @@ export class SyncScrollManager {
 	}
 
 	private syncFromLeft(): void {
-		if (!this.syncPair || !this.leftScroller || !this.rightScroller) return;
+		if (!this.syncPair || !this.leftScroller || !this.rightScroller || !this.settings) return;
 
 		this.isSyncing = true;
-		const state = this.getScrollState(this.leftScroller);
-		const targetState: ScrollState = {
-			percentage: state.percentage + this.percentageOffset
-		};
-		this.applyScrollState(this.rightScroller, targetState);
+	
+		if (this.settings.syncMode === 'percentage') {
+			const state = this.getScrollState(this.leftScroller);
+			const targetState: ScrollState = {
+				percentage: state.percentage + this.percentageOffset
+			};
+			this.applyScrollState(this.rightScroller, targetState);
+		} else if (this.settings.syncMode === 'pixel') {
+			const targetScrollTop = this.leftScroller.scrollTop;
+			const maxScrollTop = this.rightScroller.scrollHeight - this.rightScroller.clientHeight;
+			// Apply scroll, but don't scroll past the end of the shorter file
+			this.rightScroller.scrollTop = Math.min(targetScrollTop, maxScrollTop);
+		}
 
 		requestAnimationFrame(() => {
 			this.isSyncing = false;
@@ -108,14 +121,22 @@ export class SyncScrollManager {
 	}
 
 	private syncFromRight(): void {
-		if (!this.syncPair || !this.leftScroller || !this.rightScroller) return;
+		if (!this.syncPair || !this.leftScroller || !this.rightScroller || !this.settings) return;
 
 		this.isSyncing = true;
-		const state = this.getScrollState(this.rightScroller);
-		const targetState: ScrollState = {
-			percentage: state.percentage - this.percentageOffset
-		};
-		this.applyScrollState(this.leftScroller, targetState);
+
+		if (this.settings.syncMode === 'percentage') {
+			const state = this.getScrollState(this.rightScroller);
+			const targetState: ScrollState = {
+				percentage: state.percentage - this.percentageOffset
+			};
+			this.applyScrollState(this.leftScroller, targetState);
+		} else if (this.settings.syncMode === 'pixel') {
+			const targetScrollTop = this.rightScroller.scrollTop;
+			const maxScrollTop = this.leftScroller.scrollHeight - this.leftScroller.clientHeight;
+			// Apply scroll, but don't scroll past the end of the shorter file
+			this.leftScroller.scrollTop = Math.min(targetScrollTop, maxScrollTop);
+		}
 
 		requestAnimationFrame(() => {
 			this.isSyncing = false;
@@ -125,6 +146,7 @@ export class SyncScrollManager {
 	private getScrollState(scroller: HTMLElement): ScrollState {
 		const scrollTop = scroller.scrollTop;
 		const scrollHeight = scroller.scrollHeight - scroller.clientHeight;
+		// Avoid division by zero if scrollHeight is 0
 		const percentage = scrollHeight > 0 ? scrollTop / scrollHeight : 0;
 
 		return { percentage };
@@ -132,6 +154,7 @@ export class SyncScrollManager {
 
 	private applyScrollState(scroller: HTMLElement, state: ScrollState): void {
 		const scrollHeight = scroller.scrollHeight - scroller.clientHeight;
+		// Clamp percentage between 0 and 1 to prevent overscrolling
 		const clampedPercentage = Math.max(0, Math.min(1, state.percentage));
 		scroller.scrollTop = clampedPercentage * scrollHeight;
 	}

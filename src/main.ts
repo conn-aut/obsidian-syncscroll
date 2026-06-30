@@ -1,6 +1,7 @@
 import { Plugin } from 'obsidian';
 import { SyncScrollManager } from './sync-scroll';
 import { LineSyncManager } from './line-sync';
+import { SyncScrollSettingTab } from './settings';
 import { SyncScrollSettings, DEFAULT_SETTINGS } from './types';
 
 export default class SyncScrollPlugin extends Plugin {
@@ -14,12 +15,14 @@ export default class SyncScrollPlugin extends Plugin {
 		this.syncScrollManager = new SyncScrollManager();
 		this.lineSyncManager = new LineSyncManager();
 
+		this.addSettingTab(new SyncScrollSettingTab(this.app, this));
+
 		// Enable SyncScroll
 		this.addCommand({
 			id: 'enable-sync-scroll',
 			name: 'Enable',
 			callback: () => {
-				this.syncScrollManager.start(this.app.workspace);
+				this.syncScrollManager.start(this.app.workspace, this.settings);
 				// Pass pause/resume sync callbacks
 				this.lineSyncManager.start(
 					this.app.workspace,
